@@ -8,6 +8,38 @@ import {
 
 const STORAGE_KEY = "myemsState";
 const HRContext = createContext(null);
+const onboardingTasks = [
+  { title: "Send the welcome package", description: "Share the welcome note, first-day plan, and key team contacts.", owner: "HR", dueInDays: 0 },
+  { title: "Complete employee paperwork", description: "Collect signed policies and required employment forms.", owner: "Employee", dueInDays: 1 },
+  { title: "Verify identity and eligibility", description: "Review and record the required identity and work eligibility documents.", owner: "HR", dueInDays: 1 },
+  { title: "Set up payroll and benefits", description: "Confirm payroll details and explain available benefits.", owner: "HR", dueInDays: 2 },
+  { title: "Prepare accounts and equipment", description: "Request system access and make sure equipment is ready.", owner: "IT", dueInDays: 2 },
+  { title: "Schedule the manager introduction", description: "Arrange a team introduction and role expectations session.", owner: "Manager", dueInDays: 3 },
+  { title: "Complete the first-week check-in", description: "Check in with the employee and capture any follow-up actions.", owner: "Manager", dueInDays: 7 },
+];
+
+const localDateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+const createOnboardingChecklist = (employee) => {
+  const startedAt = new Date();
+  return {
+    employeeId: employee._id,
+    startedAt: startedAt.toISOString(),
+    tasks: onboardingTasks.map((task, index) => {
+      const dueDate = new Date(startedAt);
+      dueDate.setDate(dueDate.getDate() + task.dueInDays);
+      return {
+        id: `${employee._id}-onboarding-${index + 1}`,
+        title: task.title,
+        description: task.description,
+        owner: task.owner,
+        dueDate: localDateKey(dueDate),
+        completed: false,
+        completedAt: null,
+      };
+    }),
+  };
+};
 
 const createWeeklyDemoData = () => {
   const localDateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -61,7 +93,7 @@ const createInitialState = () => {
       state.leaves = [...weeklyDemoData.leaves, ...state.leaves];
       state.dashboardDemoSeedVersion = 1;
     }
-    return state;
+    return { ...state, onboarding: state.onboarding || {} };
   }
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -91,6 +123,7 @@ const createInitialState = () => {
     payslips: dummyPayslipData,
     audits: [],
     shifts: shiftData,
+    onboarding: {},
     leaveBalances: Object.fromEntries(dummyEmployeeData.map((employee) => [employee._id, { CASUAL: 8, SICK: 10, ANNUAL: 15, UNPAID: 30 }])),
     attendanceSettings: { latitude: 37.7749, longitude: -122.4194, radius: 300, remoteOverride: false },
     dashboardDemoSeedVersion: 1,
@@ -235,6 +268,39 @@ export const HRProvider = ({ children }) => {
       }));
     },
     setEmployees: (employees) => setState((current) => ({ ...current, employees })),
+    startOnboarding: (employee) => {
+      const existing = state.onboarding[employee._id];
+      if (existing) return existing;
+      const checklist = createOnboardingChecklist(employee);
+      setState((current) => current.onboarding[employee._id]
+        ? current
+        : { ...current, onboarding: { ...current.onboarding, [employee._id]: checklist } });
+      audit("Onboarding started", `${employee.firstName} ${employee.lastName}`, "Not started", new Date(checklist.startedAt).toLocaleDateString());
+      return checklist;
+    },
+    updateOnboardingTask: (employeeId, taskId, completed) => {
+      const checklist = state.onboarding[employeeId];
+      const task = checklist?.tasks.find((item) => item.id === taskId);
+      if (!task || task.completed === completed) return null;
+      const updatedTasks = checklist.tasks.map((item) => item.id === taskId
+        ? { ...item, completed, completedAt: completed ? new Date().toISOString() : null }
+        : item);
+      const updatedChecklist = {
+        ...checklist,
+        tasks: updatedTasks,
+        completedAt: updatedTasks.every((item) => item.completed) ? new Date().toISOString() : null,
+      };
+      setState((current) => ({
+        ...current,
+        onboarding: { ...current.onboarding, [employeeId]: updatedChecklist },
+      }));
+      const employee = state.employees.find((item) => item._id === employeeId);
+      audit(completed ? "Onboarding task completed" : "Onboarding task reopened",
+        `${employee ? `${employee.firstName} ${employee.lastName}` : "Employee"} · ${task.title}`,
+        completed ? "Open" : "Complete",
+        completed ? "Complete" : "Open");
+      return updatedChecklist;
+    },
     assignShift: (shift) => {
       const previous = state.shifts.find((item) => item.date === shift.date && item.employeeId === shift.employeeId);
       setState((current) => ({ ...current, shifts: [shift, ...current.shifts.filter((item) => !(item.date === shift.date && item.employeeId === shift.employeeId))] }));

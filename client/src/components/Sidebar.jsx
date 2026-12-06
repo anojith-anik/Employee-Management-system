@@ -7,6 +7,7 @@ const navigationSections = [
   { title: "CORE", links: [
     { to: "/dashboard", label: "Dashboard", icon: "dashboard" },
     { to: "/employees", label: "Employees", icon: "users", quickAdd: true },
+    { to: "/onboarding", label: "Onboarding", icon: "checklist" },
   ] },
   { title: "OPERATIONS", links: [
     { to: "/attendance", label: "Attendance", icon: "clock" },
@@ -28,7 +29,7 @@ const readStoredUser = () => {
   }
 };
 
-const Sidebar = ({ children }) => {
+const Sidebar = ({ children, hrAssistantOpen, onToggleHrAssistant }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -59,7 +60,8 @@ const Sidebar = ({ children }) => {
     : lateAttendance.filter((record) => record.employeeId === currentEmployee?._id);
   const visibleSections = navigationSections.map((section) => ({
     ...section,
-    links: section.links.filter((item) => item.to !== "/audit-logs" || (canManageHR(profile.role) && auditLogsEnabled)),
+    links: section.links.filter((item) => (item.to !== "/audit-logs" || (canManageHR(profile.role) && auditLogsEnabled))
+      && (item.to !== "/onboarding" || canManageHR(profile.role))),
   })).filter((section) => section.links.length);
   const visibleNavigation = visibleSections.flatMap((section) => section.links);
   const commands = useMemo(() => {
@@ -68,6 +70,7 @@ const Sidebar = ({ children }) => {
       .map((item) => ({ ...item, type: "page" }));
     const actions = [
       ...(canManageHR(profile.role) ? [{ label: "Add Employee", to: "/employees?add=1", icon: "plus" }] : []),
+      ...(canManageHR(profile.role) ? [{ label: "Manage Onboarding", to: "/onboarding", icon: "checklist" }] : []),
       { label: "Log Attendance", to: "/attendance", icon: "clock" },
       ...(canManageHR(profile.role) ? [{ label: "Run Payroll", to: "/payslips?run=1", icon: "receipt" }] : []),
       { label: "Review Leaves", to: "/leave", icon: "calendar" },
@@ -227,6 +230,10 @@ const Sidebar = ({ children }) => {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+            <button type="button" onClick={onToggleHrAssistant} aria-label={hrAssistantOpen ? "Close HR assistant" : "Ask HR"} aria-expanded={hrAssistantOpen} title="Ask HR" className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-2.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:px-3 sm:py-2.5">
+              <Icon name={hrAssistantOpen ? "close" : "sparkles"} size={16} />
+              <span className="hidden sm:inline">Ask HR</span>
+            </button>
             <button type="button" onClick={() => setDarkMode((value) => !value)} aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"} title={darkMode ? "Light mode" : "Dark mode"} className="rounded-xl p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600 dark:text-slate-300 dark:hover:bg-slate-800"><Icon name={darkMode ? "sun" : "moon"} size={19} /></button>
             <div ref={notificationContainer} className="relative">
               <button type="button" className="relative rounded-xl p-2.5 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" aria-label={`${notifications.length} notifications`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((open) => !open)}><Icon name="bell" size={19} />{notifications.length > 0 && <span className="absolute right-2 top-2 size-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-slate-900" />}</button>

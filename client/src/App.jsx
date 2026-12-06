@@ -13,6 +13,7 @@ import Settings from "./pages/Settings";
 import { canManageHR, HRProvider } from "./store/HRStore";
 import ShiftRoster from "./pages/ShiftRoster";
 import AuditLogs from "./pages/AuditLogs";
+import Onboarding from "./pages/Onboarding";
 
 const AuthenticatedLayout = () => (
   sessionStorage.getItem("emsUser")
@@ -20,11 +21,11 @@ const AuthenticatedLayout = () => (
     : <Navigate to="/login" replace />
 );
 
-const HRManagerRoute = ({ children }) => {
+const HRManagerRoute = ({ children, auditLogsOnly = false }) => {
   const savedUser = sessionStorage.getItem("emsUser");
   const role = savedUser ? JSON.parse(savedUser).role : "EMPLOYEE";
   const enabled = localStorage.getItem("myems-show-audit-logs") !== "false";
-  return canManageHR(role) && enabled ? children : <Navigate to="/dashboard" replace />;
+  return canManageHR(role) && (!auditLogsOnly || enabled) ? children : <Navigate to="/dashboard" replace />;
 };
 
 const App = () => {
@@ -49,7 +50,8 @@ const App = () => {
         <Route path="/settings" element={<Settings />} />
         <Route path="/shifts" element={<ShiftRoster />} />
         <Route path="/shift-roster" element={<ShiftRoster />} />
-        <Route path="/audit-logs" element={<HRManagerRoute><AuditLogs /></HRManagerRoute>} />
+        <Route path="/audit-logs" element={<HRManagerRoute auditLogsOnly><AuditLogs /></HRManagerRoute>} />
+        <Route path="/onboarding" element={<HRManagerRoute><Onboarding /></HRManagerRoute>} />
         <Route path="/print/payslips/:id" element={<PrintPayslip />} />
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

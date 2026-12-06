@@ -65,6 +65,12 @@ body {
     .table-modern tbody td {
         @apply px-6 py-4;
     }
+    .table-compact thead th {
+        @apply px-4 py-3;
+    }
+    .table-compact tbody td {
+        @apply px-4 py-3;
+    }
 
     /* Badge styles */
     .badge {
