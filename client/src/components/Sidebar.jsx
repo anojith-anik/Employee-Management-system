@@ -48,7 +48,7 @@ const Sidebar = ({ children, hrAssistantOpen, onToggleHrAssistant }) => {
   const searchContainer = useRef(null);
   const notificationContainer = useRef(null);
   const navigate = useNavigate();
-  const { leaves, employees, attendance, payslips } = useHR();
+  const { leaves, employees, attendance, payslips, logout } = useHR();
   const pendingLeaves = leaves.filter((leave) => ["PENDING", "LEAD_APPROVED"].includes(leave.status));
   const lateAttendance = attendance.filter((record) => record.status === "LATE");
   const currentEmployee = employees.find((employee) => employee.email === profile.email);
@@ -69,7 +69,7 @@ const Sidebar = ({ children, hrAssistantOpen, onToggleHrAssistant }) => {
     const pages = visibleNavigation.filter((item) => !query || item.label.toLowerCase().includes(query))
       .map((item) => ({ ...item, type: "page" }));
     const actions = [
-      ...(canManageHR(profile.role) ? [{ label: "Add Employee", to: "/employees?add=1", icon: "plus" }] : []),
+      ...(canManageHR(profile.role) ? [{ label: "Review registrations", to: "/employees?registrations=1", icon: "users" }] : []),
       ...(canManageHR(profile.role) ? [{ label: "Manage Onboarding", to: "/onboarding", icon: "checklist" }] : []),
       { label: "Log Attendance", to: "/attendance", icon: "clock" },
       ...(canManageHR(profile.role) ? [{ label: "Run Payroll", to: "/payslips?run=1", icon: "receipt" }] : []),
@@ -129,8 +129,7 @@ const Sidebar = ({ children, hrAssistantOpen, onToggleHrAssistant }) => {
   }, []);
 
   const signOut = () => {
-    sessionStorage.removeItem("emsUser");
-    sessionStorage.removeItem("emsEmployees");
+    logout();
     navigate("/login");
   };
   const executeCommand = (command) => {
@@ -160,7 +159,7 @@ const Sidebar = ({ children, hrAssistantOpen, onToggleHrAssistant }) => {
         {item.to === "/leave" && canManageHR(profile.role) && pendingLeaves.length > 0 && (!collapsed || isMobile) && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-rose-200">{pendingLeaves.length}</span>}
       </NavLink>
       {(!collapsed || isMobile) && <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
-        {item.quickAdd && canManageHR(profile.role) && <Link to={item.to === "/employees" ? "/employees?add=1" : "/shifts?add=1"} onClick={() => setMobileOpen(false)} aria-label={`Quick add in ${item.label}`} title={`Quick add in ${item.label}`} className="grid size-7 place-items-center rounded-lg bg-white/90 text-slate-400 hover:text-indigo-600 dark:bg-slate-800"><Icon name="plus" size={15} /></Link>}
+        {item.quickAdd && canManageHR(profile.role) && <Link to={item.to === "/employees" ? "/employees?registrations=1" : "/shifts?add=1"} onClick={() => setMobileOpen(false)} aria-label={item.to === "/employees" ? "Review employee registrations" : `Quick add in ${item.label}`} title={item.to === "/employees" ? "Review employee registrations" : `Quick add in ${item.label}`} className="grid size-7 place-items-center rounded-lg bg-white/90 text-slate-400 hover:text-indigo-600 dark:bg-slate-800"><Icon name={item.to === "/employees" ? "users" : "plus"} size={15} /></Link>}
         <button type="button" onClick={() => toggleFavorite(item.to)} aria-label={`${favorites.includes(item.to) ? "Unpin" : "Pin"} ${item.label}`} title={`${favorites.includes(item.to) ? "Unpin" : "Pin"} ${item.label}`} className={`grid size-7 place-items-center rounded-lg bg-white/90 dark:bg-slate-800 ${favorites.includes(item.to) ? "text-amber-500" : "text-slate-300 hover:text-amber-500"}`}><Icon name="star" size={14} /></button>
       </div>}
     </div>

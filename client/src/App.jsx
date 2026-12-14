@@ -16,7 +16,7 @@ import AuditLogs from "./pages/AuditLogs";
 import Onboarding from "./pages/Onboarding";
 
 const AuthenticatedLayout = () => (
-  sessionStorage.getItem("emsUser")
+  sessionStorage.getItem("emsUser") && sessionStorage.getItem("emsToken")
     ? <Layout />
     : <Navigate to="/login" replace />
 );

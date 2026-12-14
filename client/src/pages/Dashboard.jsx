@@ -51,7 +51,7 @@ const Dashboard = () => {
     { label: "Pending Leave", value: pendingLeaves.length, hint: "Requests to review", icon: "calendar", color: "bg-amber-50 text-amber-600", trend: pendingLeaves.length ? "Review required" : "All clear" },
   ];
   const actions = [
-    ...(mayManageHR ? [{ label: "Add Employee", to: "/employees?add=1", icon: "plus", primary: true }] : []),
+    ...(mayManageHR ? [{ label: "Review registrations", to: "/employees?registrations=1", icon: "users", primary: true }] : []),
     { label: "Log Attendance", to: "/attendance", icon: "clock" },
     ...(mayManageHR ? [{ label: "Run Payroll", to: "/payslips?run=1", icon: "receipt" }] : []),
     { label: "Review Leaves", to: "/leave", icon: "calendar" },

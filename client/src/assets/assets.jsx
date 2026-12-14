@@ -30,23 +30,6 @@ export const dummyProfileData = {
     image: null,
 };
 
-export const dummyLoginData = {
-    admin: {
-        email: "admin@example.com",
-        password: "admin123",
-        firstName: "System",
-        lastName: "Admin",
-        role: "ADMIN",
-    },
-    employee: {
-        email: dummyProfileData.email,
-        password: "employee123",
-        firstName: dummyProfileData.firstName,
-        lastName: dummyProfileData.lastName,
-        role: "EMPLOYEE",
-    },
-};
-
 export const dummyEmployeeData = [
     {
         _id: "69b414a7f8a807df391d7b58",

@@ -1,43 +1,25 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Icon from "./Icon";
-
-const suggestedQuestions = [
-  "How do I request leave?",
-  "Where can I find my payslip?",
-  "I forgot to clock in",
-];
-
-const getDemoAnswer = (question) => {
-  const text = question.toLowerCase();
-
-  if (text.includes("leave") || text.includes("holiday") || text.includes("time off")) {
-    return "You can start a request from Leave Management. Your available balance and approval rules depend on your company policy—please confirm those details with HR.";
-  }
-  if (text.includes("payslip") || text.includes("pay slip") || text.includes("salary") || text.includes("payday")) {
-    return "Payslips are available from the Payslips section. This demo can’t access or display personal payroll information.";
-  }
-  if (text.includes("clock") || text.includes("attendance") || text.includes("check in") || text.includes("check-in")) {
-    return "If you missed a clock-in, contact your manager or HR so they can advise you on the correction process. This demo can’t view or edit attendance records.";
-  }
-  if (text.includes("profile") || text.includes("details") || text.includes("address")) {
-    return "For a change to your personal details, contact HR or check the profile options in Settings. This demo does not update employee records.";
-  }
-  if (text.includes("policy") || text.includes("rule") || text.includes("entitlement")) {
-    return "I’m not connected to your organization’s policy documents yet, so I can’t confirm a specific rule. Please check with HR.";
-  }
-
-  return "I’m a chat UI demo, not connected to live HR data or policy documents yet. Try one of the sample questions, or ask HR for information specific to your situation.";
-};
+import { answerHRQuestion } from "../utils/hrAssistant";
+import { canManageHR, useHR } from "../store/HRStore";
 
 const HRAssistant = ({ isOpen, onClose }) => {
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState([
     {
       role: "assistant",
-      text: "Hi! I can help you explore common HR questions. This is a demo and isn’t connected to live employee data.",
+      text: "Ask about leave, attendance, your latest payslip, or your next shift. I use only HR records available to your account.",
     },
   ]);
   const messagesContainer = useRef(null);
+  const navigate = useNavigate();
+  const state = useHR();
+  const currentUser = JSON.parse(sessionStorage.getItem("emsUser") || "{}");
+  const manager = canManageHR(currentUser.role);
+  const suggestedQuestions = manager
+    ? ["How many active employees?", "What leave requests need review?", "Review pending registrations"]
+    : ["What’s my leave balance?", "Where can I find my payslip?", "I forgot to clock in"];
 
   useEffect(() => {
     if (messagesContainer.current) {
@@ -49,10 +31,15 @@ const HRAssistant = ({ isOpen, onClose }) => {
     const trimmedQuestion = value.trim();
     if (!trimmedQuestion) return;
 
+    const answer = answerHRQuestion(trimmedQuestion, {
+      state,
+      user: currentUser,
+      canManage: manager,
+    });
     setMessages((currentMessages) => [
       ...currentMessages,
       { role: "user", text: trimmedQuestion },
-      { role: "assistant", text: getDemoAnswer(trimmedQuestion) },
+      { role: "assistant", ...answer },
     ]);
     setQuestion("");
   };
@@ -61,7 +48,7 @@ const HRAssistant = ({ isOpen, onClose }) => {
     isOpen && (
       <div className="fixed right-3 top-[76px] z-[45] sm:right-6">
         <section
-          aria-label="HR assistant demo"
+          aria-label="HR assistant"
           className="flex h-[min(620px,calc(100dvh_-_92px))] max-h-[calc(100vh_-_92px)] w-[min(92vw,380px)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
           role="dialog"
         >
@@ -72,7 +59,7 @@ const HRAssistant = ({ isOpen, onClose }) => {
               </span>
               <div>
                 <h2 className="text-sm font-semibold">HR Assistant</h2>
-                <p className="text-[11px] text-indigo-100">Demo · sample answers only</p>
+                <p className="text-[11px] text-indigo-100">Local assistant · no external AI</p>
               </div>
             </div>
             <button
@@ -90,8 +77,8 @@ const HRAssistant = ({ isOpen, onClose }) => {
             aria-live="polite"
             className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4 dark:bg-slate-950"
           >
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
-              Demo only: no live records or company policies are connected.
+            <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs leading-relaxed text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200">
+              Answers use only the records your account is allowed to see. Company policy documents are not connected.
             </div>
             {messages.map((message, index) => (
               <div
@@ -102,7 +89,20 @@ const HRAssistant = ({ isOpen, onClose }) => {
                     : "mr-auto rounded-bl-md border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 }`}
               >
-                {message.text}
+                <p>{message.text}</p>
+                {message.actions?.map((action) => (
+                  <button
+                    key={`${action.label}-${action.path}`}
+                    type="button"
+                    onClick={() => {
+                      navigate(action.path);
+                      onClose();
+                    }}
+                    className="mt-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-700"
+                  >
+                    {action.label}
+                  </button>
+                ))}
               </div>
             ))}
             {messages.length === 1 && (

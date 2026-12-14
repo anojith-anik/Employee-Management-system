@@ -1,13 +1,28 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
   dummyAttendanceData,
   dummyEmployeeData,
   dummyLeaveData,
   dummyPayslipData,
 } from "../assets/assets";
+import { apiRequest } from "../utils/api";
 
 const STORAGE_KEY = "myemsState";
 const HRContext = createContext(null);
+let stateSaveQueue = Promise.resolve();
+
+const saveHRState = (state, token) => {
+  const request = stateSaveQueue.catch(() => undefined).then(async () => {
+    await apiRequest("/api/state", {
+      token,
+      method: "PUT",
+      body: JSON.stringify({ state }),
+    });
+  });
+  stateSaveQueue = request;
+  return request;
+};
+
 const onboardingTasks = [
   { title: "Send the welcome package", description: "Share the welcome note, first-day plan, and key team contacts.", owner: "HR", dueInDays: 0 },
   { title: "Complete employee paperwork", description: "Collect signed policies and required employment forms.", owner: "Employee", dueInDays: 1 },
@@ -147,11 +162,128 @@ export const useHR = () => {
 };
 
 export const HRProvider = ({ children }) => {
-  const [state, setState] = useState(createInitialState);
+  const [initialState] = useState(createInitialState);
+  const [state, setState] = useState(initialState);
+  const [authToken, setAuthToken] = useState(() => sessionStorage.getItem("emsToken"));
+  const [loaded, setLoaded] = useState(() => !sessionStorage.getItem("emsToken"));
+  const [loadedToken, setLoadedToken] = useState(null);
+  const [connectionError, setConnectionError] = useState("");
+  const [syncError, setSyncError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [saveAttempt, setSaveAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!authToken || loadedToken === authToken) return undefined;
+    let active = true;
+
+    const loadState = async () => {
+      try {
+        const result = await apiRequest("/api/state", { token: authToken });
+        if (result.state === null) {
+          await saveHRState(initialState, authToken);
+        } else if (result.state && typeof result.state === "object" && !Array.isArray(result.state)) {
+          setState((current) => ({
+            ...current,
+            ...result.state,
+            onboarding: result.state.onboarding || {},
+          }));
+        } else {
+          throw new Error("MongoDB returned an invalid HR state.");
+        }
+        if (active) {
+          setLoadedToken(authToken);
+          setLoaded(true);
+        }
+      } catch (error) {
+        if (active) {
+          setLoaded(false);
+          setConnectionError(error.message);
+        }
+      }
+    };
+
+    loadState();
+    return () => { active = false; };
+  }, [authToken, loadedToken, loadAttempt, initialState]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [state]);
+
+  useEffect(() => {
+    if (!loaded || !authToken || loadedToken !== authToken) return undefined;
+    const timer = setTimeout(() => {
+      saveHRState(state, authToken)
+        .then(() => setSyncError(""))
+        .catch((error) => setSyncError(error.message));
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [state, loaded, authToken, loadedToken, saveAttempt]);
+
+  const authenticate = useCallback(async (mode, credentials) => {
+    const result = await apiRequest(`/api/auth/${mode}`, {
+      method: "POST",
+      body: JSON.stringify(credentials),
+    });
+    if (mode === "register") return result;
+
+    const token = result.token;
+    const remote = await apiRequest("/api/state", { token });
+    if (remote.state === null && !["ADMIN", "HR_MANAGER"].includes(result.user.role)) {
+      throw new Error("An administrator must sign in once to initialize the HR database before employee accounts can use it.");
+    }
+    let nextState = remote.state
+      ? { ...initialState, ...remote.state, onboarding: remote.state.onboarding || {} }
+      : initialState;
+    let needsSave = !remote.state;
+
+    if (result.user.role === "EMPLOYEE"
+      && !nextState.employees.some((employee) => employee.email.toLowerCase() === result.user.email)) {
+      const employee = {
+        _id: result.user.employeeId || `employee-${Date.now()}`,
+        firstName: result.user.firstName,
+        lastName: result.user.lastName,
+        email: result.user.email,
+        department: "Engineering",
+        position: "Employee",
+        shiftTemplate: "Morning",
+        basicSalary: 0,
+        employmentStatus: "ACTIVE",
+        joinDate: new Date().toISOString(),
+      };
+      nextState = {
+        ...nextState,
+        employees: [employee, ...nextState.employees],
+        leaveBalances: {
+          ...nextState.leaveBalances,
+          [employee._id]: { CASUAL: 8, SICK: 10, ANNUAL: 15, UNPAID: 30 },
+        },
+      };
+      needsSave = true;
+    }
+
+    if (needsSave) await saveHRState(nextState, token);
+    sessionStorage.setItem("emsToken", token);
+    sessionStorage.setItem("emsUser", JSON.stringify(result.user));
+    setState(nextState);
+    setAuthToken(token);
+    setLoadedToken(token);
+    setLoaded(true);
+    setConnectionError("");
+    setSyncError("");
+    return result.user;
+  }, [initialState]);
+
+  const logout = useCallback(() => {
+    sessionStorage.removeItem("emsToken");
+    sessionStorage.removeItem("emsUser");
+    sessionStorage.removeItem("emsEmployees");
+    setAuthToken(null);
+    setLoadedToken(null);
+    setLoaded(true);
+    setConnectionError("");
+    setSyncError("");
+  }, []);
 
   const audit = (action, target, oldValue = "", newValue = "") => {
     const savedUser = sessionStorage.getItem("emsUser");
@@ -170,6 +302,9 @@ export const HRProvider = ({ children }) => {
 
   const value = useMemo(() => ({
     ...state,
+    authToken,
+    authenticate,
+    logout,
     audit,
     decideLeave: (id, decision) => {
       const request = state.leaves.find((item) => item._id === id);
@@ -267,7 +402,16 @@ export const HRProvider = ({ children }) => {
         }, ...current.audits],
       }));
     },
-    setEmployees: (employees) => setState((current) => ({ ...current, employees })),
+    setEmployees: (employees) => setState((current) => ({
+      ...current,
+      employees,
+      leaveBalances: {
+        ...current.leaveBalances,
+        ...Object.fromEntries(employees
+          .filter((employee) => !current.leaveBalances[employee._id])
+          .map((employee) => [employee._id, { CASUAL: 8, SICK: 10, ANNUAL: 15, UNPAID: 30 }])),
+      },
+    })),
     startOnboarding: (employee) => {
       const existing = state.onboarding[employee._id];
       if (existing) return existing;
@@ -307,7 +451,37 @@ export const HRProvider = ({ children }) => {
       audit("Shift assigned", shift.employeeName, previous ? `${previous.template} ${previous.start}–${previous.end}` : "Unassigned", `${shift.template} ${shift.start}–${shift.end}`);
     },
     updateAttendanceSettings: (settings) => setState((current) => ({ ...current, attendanceSettings: settings })),
-  }), [state]);
+  }), [state, authToken, authenticate, logout]);
 
-  return <HRContext.Provider value={value}>{children}</HRContext.Provider>;
+  if (authToken && !loaded && !connectionError) {
+    return <main className="grid min-h-screen place-items-center p-6 text-center text-slate-600">Connecting to MongoDB...</main>;
+  }
+
+  if (authToken && connectionError) {
+    return (
+      <main className="grid min-h-screen place-items-center p-6">
+        <section className="max-w-lg rounded-2xl border border-rose-200 bg-white p-6 text-center shadow-sm">
+          <h1 className="text-lg font-semibold text-slate-900">Could not connect to the HR database</h1>
+          <p role="alert" className="mt-2 text-sm text-rose-700">{connectionError}</p>
+          <div className="mt-5 flex justify-center gap-3">
+            <button type="button" className="btn-secondary" onClick={() => {
+              setConnectionError("");
+              setLoadAttempt((attempt) => attempt + 1);
+            }}>Retry connection</button>
+            <button type="button" className="btn-primary" onClick={logout}>Sign out</button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <HRContext.Provider value={value}>
+      {authToken && syncError && <div role="alert" className="fixed inset-x-0 top-0 z-[100] flex items-center justify-center gap-3 bg-rose-700 px-4 py-3 text-sm text-white">
+        <span>MongoDB save failed: {syncError}</span>
+        <button type="button" className="font-semibold underline" onClick={() => setSaveAttempt((attempt) => attempt + 1)}>Retry save</button>
+      </div>}
+      {children}
+    </HRContext.Provider>
+  );
 };

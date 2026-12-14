@@ -78,7 +78,7 @@ const Onboarding = () => {
         title="New hire onboarding"
         subtitle="Give every new teammate a thoughtful, consistent start."
         className="!mb-4"
-        action={<Link to="/employees?add=1" className="btn-primary inline-flex items-center gap-2 !rounded-xl !px-4 !py-2"><Icon name="plus" size={16} /> Add employee</Link>}
+        action={<Link to="/employees?registrations=1" className="btn-primary inline-flex items-center gap-2 !rounded-xl !px-4 !py-2"><Icon name="users" size={16} /> Review registrations</Link>}
       />
 
       <section className="relative mb-4 overflow-hidden rounded-3xl bg-linear-to-br from-indigo-700 via-indigo-600 to-violet-600 p-5 text-white shadow-lg shadow-indigo-950/10 sm:p-6">
@@ -197,8 +197,8 @@ const Onboarding = () => {
         </div> : <div className="px-6 py-16 text-center">
           <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-indigo-50 text-indigo-600"><Icon name="checklist" size={25} /></span>
           <h3 className="mt-4 font-semibold text-slate-900">No teammates found</h3>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">Try another search or filter, or add an employee to start building your onboarding pipeline.</p>
-          <Link to="/employees?add=1" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-indigo-700 hover:text-indigo-900">Add an employee <Icon name="arrow" size={15} /></Link>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">Try another search or filter, or review pending registrations.</p>
+          <Link to="/employees?registrations=1" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-indigo-700 hover:text-indigo-900">Review registrations <Icon name="arrow" size={15} /></Link>
         </div>}
       </section>
 

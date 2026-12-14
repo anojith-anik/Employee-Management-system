@@ -2,7 +2,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import LoginLeftSide from "./LoginLeftside.jsx";
-import { dummyLoginData } from "../assets/assets";
+import { useHR } from "../store/HRStore";
 
 const LoginForm = ({
   title,
@@ -10,30 +10,44 @@ const LoginForm = ({
 }) => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const { authenticate } = useHR();
   const isAdminLogin = pathname === "/login/admin";
-  const accountType = isAdminLogin ? "admin" : "employee";
-  const demoAccount = dummyLoginData[accountType];
   const pageTitle = title || (isAdminLogin ? "Admin sign in" : "Employee sign in");
-  const pageSubtitle = subtitle || "Enter the demo credentials below to continue.";
-  const [email, setEmail] = useState(demoAccount.email);
-  const [password, setPassword] = useState(demoAccount.password);
+  const [mode, setMode] = useState("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isRegistering = !isAdminLogin && mode === "register";
+  const pageSubtitle = subtitle || (isAdminLogin
+    ? "Sign in with the administrator account configured for this project."
+    : isRegistering ? "Submit your employee registration for administrator review." : "Sign in to your employee account.");
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    if (email.trim().toLowerCase() !== demoAccount.email || password !== demoAccount.password) {
-      toast.error("Email or password is incorrect. Use the demo credentials shown below.");
-      return;
+    setIsSubmitting(true);
+    try {
+      const result = await authenticate(isRegistering ? "register" : "login", {
+        email: email.trim().toLowerCase(),
+        password,
+        portal: isAdminLogin ? "admin" : "employee",
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+      });
+      if (isRegistering) {
+        setMode("login");
+        setPassword("");
+        toast.success(result.message);
+        return;
+      }
+      navigate("/dashboard");
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const { firstName, lastName, role } = demoAccount;
-    sessionStorage.setItem("emsUser", JSON.stringify({
-      firstName,
-      lastName,
-      email: demoAccount.email,
-      role,
-    }));
-    navigate("/dashboard");
   };
 
   return (
@@ -53,13 +67,23 @@ const LoginForm = ({
             <p className="mt-2 text-sm text-slate-500 sm:text-base">{pageSubtitle}</p>
           </div>
 
-          <div className="mb-6 rounded-lg border border-indigo-100 bg-indigo-50 p-4 text-sm">
-            <p className="font-medium text-indigo-900">Demo credentials</p>
-            <p className="mt-2 text-indigo-800">Email: <span className="font-mono">{demoAccount.email}</span></p>
-            <p className="mt-1 text-indigo-800">Password: <span className="font-mono">{demoAccount.password}</span></p>
-          </div>
+          {!isAdminLogin && <div className="mb-6 rounded-lg border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900">
+            <p>{isRegistering
+                ? "Register with your details. An Admin must approve your account before you can sign in."
+                : "Use your registered email and password."}</p>
+          </div>}
 
           <form className="space-y-5" onSubmit={handleSubmit}>
+            {isRegistering && <>
+              <div>
+                <label htmlFor="firstName" className="mb-2 block text-sm font-medium text-slate-700">First name</label>
+                <input id="firstName" value={firstName} onChange={(event) => setFirstName(event.target.value)} required maxLength={80} autoComplete="given-name" />
+              </div>
+              <div>
+                <label htmlFor="lastName" className="mb-2 block text-sm font-medium text-slate-700">Last name</label>
+                <input id="lastName" value={lastName} onChange={(event) => setLastName(event.target.value)} required maxLength={80} autoComplete="family-name" />
+              </div>
+            </>}
             <div>
               <label htmlFor="email" className="mb-2 block text-sm font-medium text-slate-700">
                 Email address
@@ -86,6 +110,7 @@ const LoginForm = ({
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   required
+                  minLength={8}
                   autoComplete="current-password"
                   className="pr-16"
                   placeholder="Password"
@@ -114,10 +139,16 @@ const LoginForm = ({
               </div>
             </div>
 
-            <button type="submit" className="btn-primary w-full">
-              Sign in
+            <button type="submit" disabled={isSubmitting} className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-60">
+              {isSubmitting ? "Please wait..." : isRegistering ? "Create account" : "Sign in"}
             </button>
           </form>
+          {!isAdminLogin && <p className="mt-5 text-center text-sm text-slate-500">
+            {isRegistering ? "Already registered?" : "Need an account?"}{" "}
+            <button type="button" className="font-semibold text-indigo-600 hover:text-indigo-700" onClick={() => setMode(isRegistering ? "login" : "register")}>
+              {isRegistering ? "Sign in" : "Create employee account"}
+            </button>
+          </p>}
         </div>
       </div>
     </div>
